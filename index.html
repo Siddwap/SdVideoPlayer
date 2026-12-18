@@ -161,6 +161,33 @@
     #player-container.is-locked .top-bar, #player-container.is-locked .bottom-bar, #player-container.is-locked .popup-panel, #player-container.is-locked .volume-popup, #player-container.is-locked .brightness-popup { pointer-events: none; opacity: 0; }
     @media (orientation: portrait) and (max-width: 900px) { .video-aspect-box { width: 100%; height: auto; aspect-ratio: 16 / 9; max-height: 55vh; } .brand-watermark { display: none; } }
     @media (max-width: 420px) { .icons-left, .icons-right { gap: 4px; } .icon-btn svg { width: 18px; height: 18px; } .quality-pill { max-width: 78px; font-size: 11px; padding: 3px 6px; } .audio-btn { font-size: 11px; } .video-title { font-size: 15px; } .brand-name { font-size: 26px; } }
+    /* ================= AUTO-HIDE CONTROLS ================= */
+.top-gradient,
+.top-bar,
+.bottom-gradient,
+.bottom-bar,
+.lock-btn {
+  transition: opacity 0.3s ease;
+}
+
+#player-container.controls-hidden .top-gradient,
+#player-container.controls-hidden .top-bar,
+#player-container.controls-hidden .bottom-gradient,
+#player-container.controls-hidden .bottom-bar,
+#player-container.controls-hidden .lock-btn {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Controls ko force-show karne ke liye jab menu open ho */
+#player-container.force-controls .top-gradient,
+#player-container.force-controls .top-bar,
+#player-container.force-controls .bottom-gradient,
+#player-container.force-controls .bottom-bar,
+#player-container.force-controls .lock-btn {
+  opacity: 1 !important;
+  pointer-events: auto !important;
+}
   </style>
 </head>
 <body>
@@ -767,6 +794,85 @@
     toggleCcStyleRow.addEventListener('click', () => ccStyleBox.classList.toggle('show'));
     ccSizeSlider.addEventListener('input', updateCCStyle);
     ccOpacitySlider.addEventListener('input', updateCCStyle);
+    // ================= AUTO-HIDE CONTROLS LOGIC =================
+let controlsHideTimer = null;
+let controlsAutoHideEnabled = true;
+
+function showControls(autoHideMs = 3000) {
+  container.classList.remove('controls-hidden');
+  clearTimeout(controlsHideTimer);
+
+  // Dono conditions check: video playing ho, koi menu open na ho, lock na ho, seek na ho
+  if (controlsAutoHideEnabled && !video.paused && !isLocked && !isSeeking) {
+    const anyMenuOpen =
+      audioMenu.classList.contains('show') ||
+      ccMenu.classList.contains('show') ||
+      qualityMenu.classList.contains('show') ||
+      displayMenu.classList.contains('show') ||
+      volumePopup.classList.contains('show') ||
+      brightnessPopup.classList.contains('show') ||
+      resumeToast.classList.contains('show') ||
+      seekPillToast.classList.contains('show') ||
+      loadingOverlay.classList.contains('show');
+
+    if (!anyMenuOpen && autoHideMs > 0) {
+      controlsHideTimer = setTimeout(() => {
+        // Final check before hiding
+        const stillAnyMenuOpen =
+          audioMenu.classList.contains('show') ||
+          ccMenu.classList.contains('show') ||
+          qualityMenu.classList.contains('show') ||
+          displayMenu.classList.contains('show') ||
+          volumePopup.classList.contains('show') ||
+          brightnessPopup.classList.contains('show') ||
+          resumeToast.classList.contains('show') ||
+          seekPillToast.classList.contains('show') ||
+          loadingOverlay.classList.contains('show');
+
+        if (!video.paused && !isLocked && !stillAnyMenuOpen && !isSeeking) {
+          container.classList.add('controls-hidden');
+        }
+      }, autoHideMs);
+    }
+  }
+}
+
+function hideControlsImmediate() {
+  clearTimeout(controlsHideTimer);
+  if (!video.paused && !isLocked && !isSeeking) {
+    container.classList.add('controls-hidden');
+  }
+}
+
+// Show controls on any user interaction
+container.addEventListener('pointerdown', () => showControls(3000), { passive: true });
+container.addEventListener('pointermove', () => showControls(3000), { passive: true });
+container.addEventListener('touchstart', () => showControls(3000), { passive: true });
+container.addEventListener('wheel', () => showControls(3000), { passive: true });
+
+// Show when video plays, schedule hide
+video.addEventListener('play', () => showControls(3000));
+video.addEventListener('playing', () => showControls(3000));
+video.addEventListener('pause', () => {
+  clearTimeout(controlsHideTimer);
+  container.classList.remove('controls-hidden');
+});
+video.addEventListener('waiting', () => showControls(6000));
+video.addEventListener('seeking', () => showControls(6000));
+video.addEventListener('seeked', () => showControls(3000));
+
+// Show when any menu toggles open
+const menuObserverTargets = [audioMenu, ccMenu, qualityMenu, displayMenu, volumePopup, brightnessPopup, resumeToast, seekPillToast];
+const menuObserver = new MutationObserver(() => showControls(3000));
+menuObserverTargets.forEach(el => menuObserver.observe(el, { attributes: true, attributeFilter: ['class'] }));
+
+// Show when lock toggles
+lockBtn.addEventListener('click', () => {
+  setTimeout(() => showControls(isLocked ? 0 : 3000), 50);
+});
+
+// Initially show controls
+showControls(3000);
   }
 
   // ========================================================================
